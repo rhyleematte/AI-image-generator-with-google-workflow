@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     const LOCATION = "us-central1";
     const ACCESS_TOKEN = process.env.GOOGLE_CLOUD_ACCESS_TOKEN;
     
-    if (!PROJECT_ID || !ACCESS_TOKEN) {
+    if (!PROJECT_ID || !ACCESS_TOKEN || PROJECT_ID === "your_project_id_here") {
       // Simulate successful generation for demo purposes since we don't have valid tokens yet
       console.log("No Google Cloud tokens provided, simulating generation for prompt:", prompt);
       
