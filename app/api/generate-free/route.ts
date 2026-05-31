@@ -2,43 +2,28 @@ import { NextResponse } from "next/server";
 
 export const maxDuration = 60;
 
-// The real Google ImageFX API endpoint (reverse-engineered from labs.google)
-const IMAGEFX_API = "https://aisandbox-pa.googleapis.com/v1:runImageFx";
-
-// Step 1: Exchange browser cookie for a short-lived Bearer token
-async function getAuthToken(cookie: string): Promise<string> {
-  const response = await fetch(
-    "https://labs.google/fx/api/account",
-    {
-      headers: {
-        "Cookie": cookie,
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-        "Referer": "https://labs.google/fx/tools/image-fx",
-      },
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Auth failed: ${response.status} ${response.statusText}. Your Google cookie may be expired.`);
-  }
-
-  const data = await response.json();
-  
-  // The token is nested in the session data
-  const token = data?.session?.access_token || data?.access_token || data?.token;
-  if (!token) {
-    throw new Error("Could not extract auth token from Google session. Cookie may be invalid.");
-  }
-  return token;
-}
+// Google Flow image generation endpoint (ImageFX is now merged into Google Flow)
+const FLOW_API_BASE = "https://aisandbox-pa.googleapis.com/v1/projects";
 
 export async function POST(req: Request) {
-  const cookie = process.env.GOOGLE_COOKIE;
+  const bearerToken = process.env.GOOGLE_FLOW_TOKEN || process.env.GOOGLE_COOKIE;
+  const projectId = process.env.GOOGLE_FLOW_PROJECT_ID;
 
-  if (!cookie || cookie === "your_google_cookie_here") {
+  if (!bearerToken || bearerToken === "your_bearer_token_here" || bearerToken === "your_google_cookie_here") {
     return NextResponse.json(
-      { 
-        error: "GOOGLE_COOKIE is not set in .env.local. Please follow the setup instructions to get your cookie from labs.google." 
+      {
+        error:
+          "Not configured. Please set GOOGLE_FLOW_TOKEN in .env.local.\n\nHow:\n1. Open labs.google/fx/tools/flow and log in\n2. F12 → Network tab → filter 'aisandbox'\n3. Generate an image on the site\n4. Copy the 'authorization: Bearer ya29...' header\n5. Paste as GOOGLE_FLOW_TOKEN in .env.local",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (!projectId) {
+    return NextResponse.json(
+      {
+        error:
+          "GOOGLE_FLOW_PROJECT_ID is not set. Find it in your Google Flow URL: labs.google/fx/tools/flow/project/YOUR-PROJECT-ID and add it to .env.local",
       },
       { status: 400 }
     );
@@ -51,34 +36,34 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
 
-    // Step 1: Get fresh auth token using browser cookie
-    const token = await getAuthToken(cookie);
+    const FLOW_API = `${FLOW_API_BASE}/${projectId}/flowMedia:batchGenerateImages`;
 
-    // Step 2: Call the real Google ImageFX API
+    // Google Flow image generation body format
+    // Ref: reverse-engineered from aisandbox-pa.googleapis.com network requests
     const body = {
-      "userInput": {
-        "candidatesCount": 4,
-        "prompts": [prompt],
-        "seed": Math.floor(Math.random() * 2147483647),
+      userInput: {
+        candidatesCount: 4,
+        prompts: [prompt],
+        seed: Math.floor(Math.random() * 2147483647),
+        imageStyle: "PHOTOGRAPHY",
       },
-      "clientContext": {
-        "tool": "IMAGE_FX",
-        "sessionId": `session_${Date.now()}`,
+      clientContext: {
+        tool: "FLOW",
+        sessionId: `session_${Date.now()}`,
       },
-      "modelInput": {
-        "modelNameType": "IMAGEN_3_5"
-      },
-      "aspectRatio": "IMAGE_ASPECT_RATIO_SQUARE",
+      aspectRatio: "IMAGE_ASPECT_RATIO_SQUARE",
     };
 
-    const generateResponse = await fetch(IMAGEFX_API, {
+    console.log("Calling Google Flow image API:", FLOW_API);
+
+    const generateResponse = await fetch(FLOW_API, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${token}`,
+        Authorization: `Bearer ${bearerToken}`,
         "Content-Type": "application/json",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Origin": "https://labs.google",
-        "Referer": "https://labs.google/fx/tools/image-fx",
+        Origin: "https://labs.google",
+        Referer: "https://labs.google/fx/tools/flow",
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(55000),
@@ -86,37 +71,56 @@ export async function POST(req: Request) {
 
     if (!generateResponse.ok) {
       const errText = await generateResponse.text();
-      throw new Error(`ImageFX API error ${generateResponse.status}: ${errText}`);
+      console.error("Flow API error body:", errText);
+      throw new Error(
+        `Google Flow API returned ${generateResponse.status}. ${
+          generateResponse.status === 401
+            ? "Your token has expired — grab a fresh one from the Network tab on labs.google."
+            : generateResponse.status === 403
+            ? "Permission denied. Make sure to generate an image on labs.google first, then copy the 'authorization' header from the aisandbox network request."
+            : errText.slice(0, 300)
+        }`
+      );
     }
 
     const result = await generateResponse.json();
+    console.log("Flow API response keys:", Object.keys(result));
 
-    // Extract base64 images from the response
-    const panels = result?.imagePanels || result?.panels || [];
+    // Extract base64 images — handle multiple possible response shapes
     const images: string[] = [];
 
-    for (const panel of panels) {
-      const candidates = panel?.generatedImages || panel?.images || [];
-      for (const candidate of candidates) {
-        const imageData = candidate?.encodedImage || candidate?.image || candidate?.base64;
-        if (imageData) {
-          images.push(`data:image/jpeg;base64,${imageData}`);
+    // Shape 1: { generatedImages: [{ encodedImage: "..." }] }
+    const directImages = result?.generatedImages || result?.images || [];
+    for (const img of directImages) {
+      const data = img?.encodedImage || img?.image || img?.base64Image || img?.base64;
+      if (data) images.push(`data:image/jpeg;base64,${data}`);
+    }
+
+    // Shape 2: { imagePanels: [{ generatedImages: [...] }] }
+    if (images.length === 0) {
+      const panels = result?.imagePanels || result?.panels || [];
+      for (const panel of panels) {
+        const candidates = panel?.generatedImages || panel?.images || [];
+        for (const c of candidates) {
+          const data = c?.encodedImage || c?.image || c?.base64Image || c?.base64;
+          if (data) images.push(`data:image/jpeg;base64,${data}`);
         }
       }
     }
 
     if (images.length === 0) {
-      throw new Error("No images returned from Google ImageFX. The API response format may have changed.");
+      console.error("Unexpected API response shape:", JSON.stringify(result).slice(0, 500));
+      throw new Error(
+        "No images found in the API response. The API may have returned an unexpected format."
+      );
     }
 
     return NextResponse.json({ images });
-
   } catch (error: any) {
-    console.error("Google ImageFX error:", error.message);
+    console.error("Google Flow error:", error.message);
     return NextResponse.json(
-      { error: error.message || "Failed to generate image with Google ImageFX" },
+      { error: error.message || "Failed to generate image with Google Flow" },
       { status: 500 }
     );
   }
 }
-
