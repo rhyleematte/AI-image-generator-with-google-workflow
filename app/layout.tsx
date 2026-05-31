@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Google Flow - Custom UI",
   description: "Custom UI for AI Image Generation",
 };
+import Navigation from "@/components/Navigation";
 
 export default function RootLayout({
   children,
@@ -14,6 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-background text-textMain">
+        <Navigation />
         {children}
       </body>
     </html>

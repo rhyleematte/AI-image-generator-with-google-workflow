@@ -4,7 +4,11 @@ import React, { useState, useRef } from "react";
 import axios from "axios";
 import { ImagePlus, Sparkles, Download, Loader2, X } from "lucide-react";
 
-export default function ImageGenerator() {
+interface ImageGeneratorProps {
+  provider?: "vertex" | "free";
+}
+
+export default function ImageGenerator({ provider = "vertex" }: ImageGeneratorProps) {
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -24,8 +28,11 @@ export default function ImageGenerator() {
     setError("");
 
     try {
+      // Conditionally select the endpoint
+      const endpoint = provider === "free" ? "/api/generate-free" : "/api/generate";
+      
       // Send request to our Next.js backend API
-      const response = await axios.post("/api/generate", {
+      const response = await axios.post(endpoint, {
         prompt,
         // In a real scenario, you'd convert files to Base64 or use FormData here
         referenceImages: referenceImages.map(file => file.name),
