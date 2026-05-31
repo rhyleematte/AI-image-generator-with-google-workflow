@@ -75,7 +75,41 @@ export default function ImageGenerator({ provider = "vertex" }: ImageGeneratorPr
   };
 
   return (
-    <div className="w-full bg-surface rounded-2xl shadow-2xl overflow-hidden border border-slate-700/50 backdrop-blur-xl">
+    <div className="w-full bg-surface rounded-2xl shadow-2xl overflow-hidden border border-slate-700/50 backdrop-blur-xl flex flex-col">
+      
+      {/* Gallery Section (Moved to Top) */}
+      {images.length > 0 && (
+        <div className="bg-slate-900/50 p-6 md:p-8 border-b border-slate-800">
+          <h3 className="text-xl font-bold mb-6 flex items-center space-x-2">
+            <Sparkles className="text-purple-400" size={24} />
+            <span>Generated Gallery</span>
+          </h3>
+          
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            {images.map((imgUrl, idx) => (
+              <div key={idx} className="group relative rounded-xl overflow-hidden border border-slate-700 bg-slate-800 aspect-square">
+                <img
+                  src={imgUrl}
+                  alt={`Generated ${idx}`}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                
+                {/* Hover Overlay */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
+                  <button
+                    onClick={() => downloadImage(imgUrl, idx)}
+                    className="flex items-center justify-center space-x-2 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white py-2 px-4 rounded-lg transition-colors border border-white/10"
+                  >
+                    <Download size={16} />
+                    <span className="text-sm font-medium">Download</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="p-6 md:p-8 space-y-6">
         
         {/* Error State */}
@@ -165,39 +199,6 @@ export default function ImageGenerator({ provider = "vertex" }: ImageGeneratorPr
           </button>
         </div>
       </div>
-
-      {/* Gallery Section */}
-      {images.length > 0 && (
-        <div className="bg-slate-900/50 p-6 md:p-8 border-t border-slate-800">
-          <h3 className="text-xl font-bold mb-6 flex items-center space-x-2">
-            <Sparkles className="text-purple-400" size={24} />
-            <span>Generated Gallery</span>
-          </h3>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-            {images.map((imgUrl, idx) => (
-              <div key={idx} className="group relative rounded-xl overflow-hidden border border-slate-700 bg-slate-800 aspect-square">
-                <img
-                  src={imgUrl}
-                  alt={`Generated ${idx}`}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                
-                {/* Hover Overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
-                  <button
-                    onClick={() => downloadImage(imgUrl, idx)}
-                    className="flex items-center justify-center space-x-2 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white py-2 px-4 rounded-lg transition-colors border border-white/10"
-                  >
-                    <Download size={16} />
-                    <span className="text-sm font-medium">Download</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
